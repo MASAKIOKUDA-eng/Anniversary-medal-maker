@@ -1,0 +1,63 @@
+/* 端末の画面は明るい表示・暗い表示のどちらでも同じ色。外側の部屋だけが変わる。 */
+:root{color-scheme:light dark;--room:light-dark(#5f7f86,#17282d);
+--glass:#050b08;--green:#3df06a;--aqua:#6fe9f2;--white:#f4fff6;--yellow:#fff25c;--red:#ff7070;--blue:#8fa8ff;--rule:#2b5a42}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:clamp(8px,2.4vw,28px) clamp(8px,2vw,24px) 0;background:var(--room);overflow-x:clip;
+color:var(--green);font:17px/1.5 "DotGothic16","MS Gothic","Osaka-Mono",monospace}
+button,input,h1,h2{font:inherit;color:inherit;margin:0}
+p{margin:0}
+:focus-visible{outline:2px solid var(--white);outline-offset:1px}
+
+/* 筐体と画面 */
+main{max-width:1080px;margin:auto;padding:clamp(8px,1.8vw,22px);border-radius:26px;background:linear-gradient(#ddd9cd,#b9b4a4);box-shadow:inset 0 3px 0 #f6f3ea,inset 0 -5px 0 #8f8a7b,0 10px 0 #0003}
+form{background:repeating-linear-gradient(#0000 0 2px,#0004 2px 3px),radial-gradient(circle at 50% 40%,#0c1f16,var(--glass) 75%);
+border-radius:18px;padding:clamp(12px,2vw,24px);box-shadow:0 0 0 5px #2c2b27,inset 0 0 40px #000}
+header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 14px;color:var(--blue);text-align:center;border-bottom:1px solid var(--rule);padding-bottom:8px;margin-bottom:12px}
+header>:nth-child(3n+1){text-align:left}
+header>:nth-child(3n){text-align:right}
+h1{color:var(--white);font-size:clamp(20px,3.4vw,30px);line-height:1.15}
+header p{color:var(--aqua)}
+
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2.6vw,32px)}
+h2{color:var(--blue);margin-top:8px}
+.f{display:flex;align-items:center;gap:10px;min-height:44px}
+.f label{display:flex;flex:0 0 8.2em;color:var(--aqua);white-space:nowrap;overflow:hidden}
+.f label::after{content:" . . . . . . . . . . . .";white-space:pre;overflow:hidden;color:var(--rule);flex:1}
+.f input{flex:1;height:36px;border:0;border-bottom:2px solid var(--green);border-radius:0;background:none;padding:0 4px;caret-color:var(--white)}
+.f input:focus{background:var(--green);color:#001c08;caret-color:#001c08;outline:0}
+.f .n{flex:0 0 2.2em;text-align:center}
+.f [aria-invalid=true]{color:var(--red);border-color:var(--red)}
+.f [aria-invalid=true]:focus{background:var(--red);color:#200}
+.list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 4px;margin-bottom:4px}
+.list button{border:0;background:none;min-height:44px;padding:0 4px;text-align:left;cursor:pointer;white-space:nowrap}
+.list button b{font-weight:400;color:var(--white)}
+.list [aria-pressed=true]{background:var(--green);color:#001c08}
+.list [aria-pressed=true] b{color:inherit}
+
+.view{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;touch-action:pan-y}
+#medal{width:100%;max-width:440px;height:auto;transition:transform .16s ease-in}
+#medal.edge{transform:scaleX(.02)}
+.hit #medal{transform:translateY(4px)}
+#info{color:var(--aqua);text-align:center}
+
+#msg{min-height:1.5em;margin:12px 0 8px;color:var(--white)}
+#msg.err{color:var(--red)}
+#msg.run{color:var(--yellow)}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 8px;border-top:1px solid var(--rule);padding-top:6px}
+.keys>*{min-height:44px;border:0;background:none;padding:0 4px;color:var(--aqua);text-decoration:none;text-align:left;cursor:pointer;display:flex;align-items:center;white-space:nowrap}
+.keys b{font-weight:400;color:var(--white)}
+.keys>:hover{background:#12402a}
+.keys>[aria-disabled=true]{opacity:.45}
+#go{background:var(--yellow);color:#1c1a00;padding-left:10px}
+#go b{color:inherit}
+.oia{display:flex;justify-content:space-between;gap:12px;border-top:2px solid var(--blue);margin-top:8px;padding-top:4px;color:var(--blue)}
+#lock.on{color:var(--red)}
+footer{max-width:1080px;margin:auto;padding:24px 6px;color:#fff;font-size:15px}
+footer p{max-width:62ch}
+
+@media(max-width:680px){body{font-size:16px}.cols,.keys{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}
+.view{order:-1}#medal{max-width:270px}header p{grid-column:1/-1;grid-row:3}#clock{grid-column:3}.f label{flex-basis:6.4em}
+.list{grid-template-columns:repeat(2,minmax(0,1fr))}#metals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>記念メダル刻印機</title>
+<meta name="claude:search" content="メインフレームのオンライン端末のような画面で、自分だけの記念メダルを作るアプリ。黒地に緑や水色の文字の入力項目とPFキーで操作し、図柄の番号、素材、表と裏の文字を入れてENTERで刻印する。図柄はプログラムが自動で描く。表と裏を並べた画像をPNGで保存してXに投稿できる。commemorative medal maker, green screen terminal, souvenir coin stamping machine.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts/dotgothic16.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<form id="map" autocomplete="off">
+  <header>
+    <span>MDLM01</span><h1>記念メダル刻印機</h1><span id="today"></span>
+    <span>TRAN: MDL1</span><p>項目を入力して、ENTERを押してください</p><span id="clock" aria-hidden="true"></span>
+  </header>
+  <div class="cols">
+    <section class="fields" aria-label="入力項目">
+      <div class="f"><label for="sel">図柄</label><input id="sel" class="n" inputmode="numeric" maxlength="1" aria-describedby="msg"></div>
+      <div class="list" id="motifs"></div>
+      <div class="f"><label for="met">素材</label><input id="met" class="n" inputmode="numeric" maxlength="1" aria-describedby="msg"></div>
+      <div class="list" id="metals"></div>
+      <h2>表の文字</h2>
+      <div class="f"><label for="top">上</label><input id="top" maxlength="14"></div>
+      <div class="f"><label for="bottom">下</label><input id="bottom" maxlength="16"></div>
+      <h2>裏の刻印</h2>
+      <div class="f"><label for="name">名前</label><input id="name" maxlength="10"></div>
+      <div class="f"><label for="word">ひとこと</label><input id="word" maxlength="14"></div>
+      <div class="f"><label for="date">日付</label><input id="date" maxlength="14"></div>
+    </section>
+    <section class="view" id="view" aria-label="メダルの表示">
+      <canvas id="medal" width="520" height="520" role="img" aria-label="メダルの表"></canvas>
+      <p id="info"></p>
+    </section>
+  </div>
+  <p id="msg" role="status">MDL001I 起動しています</p>
+  <div class="keys">
+    <button id="go" type="submit" disabled><b>ENTER</b>=<span id="golabel">刻印</span></button>
+    <button id="lucky" type="button"><b>F2</b>=おまかせ</button>
+    <button id="undo" type="button"><b>F3</b>=前の図柄</button>
+    <button id="again" type="button"><b>F4</b>=別の絵柄</button>
+    <button id="flip" type="button"><b>F7</b>=表/裏</button>
+    <button id="save" type="button"><b>F8</b>=画像保存</button>
+    <a id="post" href="https://x.com/intent/post?text=%E8%A8%98%E5%BF%B5%E3%83%A1%E3%83%80%E3%83%AB%E3%82%92%E4%BD%9C%E3%82%8A%E3%81%BE%E3%81%97%E3%81%9F%20%23%E8%A8%98%E5%BF%B5%E3%83%A1%E3%83%80%E3%83%AB" target="_blank" rel="noopener noreferrer"><b>F9</b>=Xで投稿</a>
+    <button id="sound" type="button" aria-pressed="true"><b>F10</b>=音</button>
+  </div>
+  <div class="oia" aria-hidden="true"><span>オンライン</span><span id="lock"></span><span id="mode"></span></div>
+</form>
+</main>
+<footer><p>入力した文字はこの端末の中だけで処理し、どこにも送りません。画像を投稿する前に、本名などが入っていないか確かめてください。</p></footer>
+<script src="app.js"></script>
+</body>
+</html>
