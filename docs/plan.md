@@ -3,7 +3,7 @@
 ```
 crates/medal-core   図柄・高さマップ・金属の陰影。純粋な Rust、unsafe 禁止、依存 0
 crates/medal-wasm   ブラウザに渡す薄い層。依存 0
-web/                刻印機の画面（HTML / CSS / JS）
+web/                オンライン端末風の画面（HTML / CSS / JS）
 ```
 
 1. `medal-core`: 図柄 8 種を種（seed）から作り、文字の型（マスク）を合成し、光を当てて RGBA にする

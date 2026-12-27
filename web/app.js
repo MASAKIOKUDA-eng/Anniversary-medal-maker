@@ -1,16 +1,17 @@
 'use strict';
-// 刻印機の画面。形と陰影は Rust（medal.wasm）が作り、ここは文字の型と操作だけを受け持つ。
+// オンライン端末風の画面。形と陰影は Rust（medal.wasm）が作り、ここは文字の型と操作だけを受け持つ。
 // 入力した文字は canvas に描くだけで、HTML にも通信にも使わない。
 {
 const $ = id => document.getElementById(id);
-const VIEW = 520, CARD = 780;
-const FRONT = 0, BACK = 1, SAMPLE = 2;
+const VIEW = 520, CARD = 690;
+const FRONT = 0, BACK = 1;
 const MOTIFS = ['日の出', '桜', '波と月', '流れ星', '街', '月桂樹', '花火', '万華鏡'];
 const METALS = ['金', '銀', '銅'];
 const FACE_FONT = '"Shippori Mincho B1","Hiragino Mincho ProN",serif';
 const STAMP_FONT = '"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif';
 // 文字の欄と上限。貼り付けなど maxlength の外から来た値もここで切る。
 const LIMIT = {top: 14, bottom: 16, name: 10, date: 14, word: 14};
+const SCREEN_FONT = '"DotGothic16","MS Gothic",monospace';
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 const today = new Date();
@@ -94,16 +95,14 @@ function drawText(face, n, count) {
 }
 
 // ---- Rust の呼び出し ----
-function build(face, n, count, motif = state.motif, seed = state.seed) {
+function build(face, n, count) {
   const at = wasm.begin(n);
   if (!at) throw new Error('size');
-  if (face !== SAMPLE) {
-    drawText(face, n, count);
-    const src = pen.getImageData(0, 0, n, n).data;
-    const mask = new Uint8Array(wasm.memory.buffer, at, n * n);
-    for (let i = 0; i < mask.length; i++) mask[i] = src[i * 4 + 3];
-  }
-  if (!wasm.build(motif, face, seed)) throw new Error('build');
+  drawText(face, n, count);
+  const src = pen.getImageData(0, 0, n, n).data;
+  const mask = new Uint8Array(wasm.memory.buffer, at, n * n);
+  for (let i = 0; i < mask.length; i++) mask[i] = src[i * 4 + 3];
+  if (!wasm.build(state.motif, face, state.seed)) throw new Error('build');
 }
 function paint(canvas, n, metal = state.metal, lx = light.x, ly = light.y) {
   const at = wasm.shade(metal, lx, ly);
@@ -148,21 +147,39 @@ function clank(low) {
 
 // ---- 操作 ----
 const wait = ms => new Promise(r => setTimeout(r, skip ? 0 : ms));
-const say = t => { $('lamp').textContent = t; };
+/** メッセージ行。番号の末尾は I=案内、E=誤り。 */
+function say(code, text, kind = code.endsWith('E') ? 'err' : '') {
+  $('msg').textContent = `${code} ${text}`;
+  $('msg').className = kind;
+}
+const two = n => String(n).padStart(2, '0');
+function tick() {
+  const d = new Date();
+  $('today').textContent = `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())}`;
+  $('clock').textContent = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
+// 番号で入れる項目: 欄の id、状態の名前、選択肢、並べる場所
+const PICKS = [['sel', 'motif', MOTIFS, 'motifs'], ['met', 'metal', METALS, 'metals']];
+const bad = id => $(id).getAttribute('aria-invalid') === 'true';
 
 function sync() {
   for (const id of Object.keys(LIMIT)) if ($(id).value !== state[id]) $(id).value = state[id];
-  document.querySelectorAll('[name=motif]').forEach(e => { e.checked = +e.value === state.motif; });
-  document.querySelectorAll('[name=metal]').forEach(e => { e.checked = +e.value === state.metal; });
-  $('flip').textContent = state.face === FRONT ? '裏を見る' : '表を見る';
-  $('sound').textContent = state.sound ? '音 あり' : '音 なし';
+  for (const [id, key, , list] of PICKS) {
+    if (!bad(id)) $(id).value = state[key] + 1;
+    [...$(list).children].forEach((b, i) => b.setAttribute('aria-pressed', i === state[key]));
+  }
+  document.querySelectorAll('.f input').forEach(e => { e.readOnly = busy; });
+  $('go').disabled = !wasm;
+  $('golabel').textContent = busy ? 'とばす' : '刻印';
   $('sound').setAttribute('aria-pressed', state.sound);
-  $('undo').disabled = busy || !past.length;
-  $('flip').disabled = $('lucky').disabled = $('again').disabled = busy;
-  $('save').disabled = busy || !state.done;
-  $('go').disabled = false;
-  $('go').textContent = busy ? 'とばす' : state.done ? 'もう一度刻印する' : '刻印する';
-  document.querySelectorAll('.panel input').forEach(e => { e.disabled = busy; });
+  $('undo').setAttribute('aria-disabled', busy || !past.length);
+  $('save').setAttribute('aria-disabled', busy || !state.done);
+  for (const id of ['lucky', 'again', 'flip']) $(id).setAttribute('aria-disabled', busy);
+  $('info').textContent = `${state.face === FRONT ? '表面' : '裏面'}  ${MOTIFS[state.motif]}  ${METALS[state.metal]}  ${state.done ? '刻印済' : '未刻印'}`;
+  $('lock').textContent = busy ? 'X 処理中' : '入力可';
+  $('lock').className = busy ? 'on' : '';
+  $('mode').textContent = state.sound ? '音 ON' : '音 OFF';
 }
 async function turn(face) {
   if (state.face !== face) {
@@ -179,33 +196,58 @@ function choose(motif, seed) {
   if (past.length > 50) past.shift();
   state.motif = motif;
   state.seed = seed;
-  say(`図柄は「${MOTIFS[motif]}」です`);
+  $('sel').removeAttribute('aria-invalid');
+  say('MDL010I', `図柄は「${MOTIFS[motif]}」です`);
   turn(FRONT).then(() => show());
+}
+function metal(i) {
+  state.metal = i;
+  $('met').removeAttribute('aria-invalid');
+  say('MDL011I', `素材は「${METALS[i]}」です`);
+  paint($('medal'), VIEW);
+  sync();
 }
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
+/** 番号の欄。範囲外は赤く示し、メダルは変えない。 */
+function typed(id, key, names) {
+  const v = $(id).value.normalize('NFKC');
+  if (/^[1-9]$/.test(v) && +v <= names.length) {
+    if (+v - 1 !== state[key] || bad(id)) (key === 'motif' ? choose(+v - 1, state.seed) : metal(+v - 1));
+    return;
+  }
+  $(id).setAttribute('aria-invalid', 'true');
+  if (v) say('MDL101E', `${key === 'motif' ? '図柄' : '素材'}は1から${names.length}の番号で入力してください`);
+}
+
 async function stamp() {
   if (busy) { skip = true; return; }
+  for (const [id, key, names] of PICKS) {
+    if (bad(id)) {
+      say('MDL101E', `${key === 'motif' ? '図柄' : '素材'}は1から${names.length}の番号で入力してください`);
+      $(id).focus();
+      return;
+    }
+  }
   const total = backLines().reduce((a, [l]) => a + l.length, 0);
-  if (!total) { say('裏に刻む文字を入れてください'); $('name').focus(); return; }
+  if (!total) { say('MDL102E', '裏に刻む文字を入力してください'); $('name').focus(); return; }
   busy = true;
   skip = calm.matches;
   state.done = false;
   sync();
-  const box = $('window');
   try {
-    say('刻印しています');
+    say('MDL020I', '刻印を開始しました', 'run');
     await turn(BACK);
     show(0);
-    box.classList.add('busy');
     await wait(250);
     const pace = Math.min(150, 4200 / total);
     for (let i = 1; i <= total && !skip; i++) {
-      box.classList.add('hit');
+      $('view').classList.add('hit');
       show(i);
       clank(false);
+      $('msg').textContent = `MDL021I 刻印しています ${two(i)}/${two(total)}`;
       await wait(pace * 0.45);
-      box.classList.remove('hit');
+      $('view').classList.remove('hit');
       await wait(pace * 0.55);
     }
     state.done = true;
@@ -213,49 +255,65 @@ async function stamp() {
     await wait(500);
     await turn(FRONT);
     clank(true);
-    say('できあがりました');
-    $('tip').textContent = '画像を保存し、Xの投稿画面で添付してください。画像は自動では付きません。';
+    say('MDL000I', '刻印が終わりました。F8で画像を保存し、F9の投稿画面で添付してください');
+  } catch {
+    say('MDL901E', '刻印できませんでした。もう一度ENTERを押してください');
   } finally {
-    box.classList.remove('busy', 'hit');
+    $('view').classList.remove('hit');
     busy = false;
     sync();
   }
 }
 
-/** 表と裏を並べた 1600×900 の画像。 */
+/** 表と裏を並べた 1600×900 の画像。画面と同じ端末風の枠をつける。 */
 async function card() {
   const out = document.createElement('canvas');
   out.width = 1600;
   out.height = 900;
   const c = out.getContext('2d');
-  c.fillStyle = '#ffc928';
+  c.fillStyle = '#050b08';
   c.fillRect(0, 0, 1600, 900);
-  c.fillStyle = '#d8301f';
-  c.fillRect(0, 560, 1600, 340);
-  c.fillStyle = '#9c1d12';
-  c.fillRect(0, 560, 1600, 12);
+  const glow = c.createRadialGradient(800, 430, 100, 800, 430, 900);
+  glow.addColorStop(0, '#12301f');
+  glow.addColorStop(1, '#12301f00');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 1600, 900);
+  c.fillStyle = '#0005';
+  for (let y = 2; y < 900; y += 4) c.fillRect(0, y, 1600, 1);
+  const text = (t, x, y, size, color, align) => {
+    c.font = `${size}px ${SCREEN_FONT}`;
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.fillText(t, x, y);
+  };
+  text('MDLM02', 56, 68, 34, '#8fa8ff', 'left');
+  text('記念メダル刻印機', 800, 72, 46, '#f4fff6', 'center');
+  text('刻印済', 1544, 68, 34, '#fff25c', 'right');
+  c.fillStyle = '#8fa8ff';
+  c.fillRect(56, 832, 1488, 3);
+  text(`図柄 . . ${MOTIFS[state.motif]}`, 56, 874, 32, '#6fe9f2', 'left');
+  text(`素材 . . ${METALS[state.metal]}`, 1544, 874, 32, '#6fe9f2', 'right');
   const one = document.createElement('canvas');
   one.width = one.height = CARD;
-  for (const [face, x] of [[FRONT, 13], [BACK, 807]]) {
+  for (const [face, x] of [[FRONT, 75], [BACK, 835]]) {
     build(face, CARD, ALL);
     paint(one, CARD, state.metal, -0.5, 0.6);
-    c.save();
-    c.shadowColor = '#0009';
-    c.shadowBlur = 36;
-    c.shadowOffsetY = 22;
-    c.drawImage(one, x, 52);
-    c.restore();
+    c.drawImage(one, x, 114);
   }
   show();
   return new Promise((ok, no) => out.toBlob(b => (b ? ok(b) : no(new Error('png'))), 'image/png'));
 }
+let saving = false;
 async function save() {
-  $('save').disabled = true;
+  if (saving) return;
+  if (!state.done) { say('MDL103E', 'まだ刻印していません。ENTERで刻印してから保存してください'); return; }
+  saving = true;
+  say('MDL030I', '画像を作成しています', 'run');
   try {
     const blob = await card(), filename = 'kinen-medal.png';
     if (self.claude?.use) {
       const downloads = await self.claude.use('downloads');
-      if (!downloads) { say('この画面では保存できません'); return; }
+      if (!downloads) { say('MDL902E', 'この画面では保存できません'); return; }
       await downloads.save({filename, data: blob});
     } else {
       const file = new File([blob], filename, {type: 'image/png'});
@@ -269,30 +327,36 @@ async function save() {
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       }
     }
-    say('画像を渡しました');
+    say('MDL031I', '画像を出力しました。F9の投稿画面で添付してください');
   } catch {
-    say('保存しませんでした。もう一度押せます');
+    say('MDL903E', '画像を保存しませんでした。F8でもう一度できます');
   } finally {
-    sync();
+    saving = false;
   }
 }
 
+const KEYS = {F2: 'lucky', F3: 'undo', F4: 'again', F7: 'flip', F8: 'save', F9: 'post', F10: 'sound'};
+const ACTIONS = {
+  lucky: () => choose((state.motif + 1 + newSeed() % (MOTIFS.length - 1)) % MOTIFS.length, newSeed()),
+  again: () => choose(state.motif, newSeed()),
+  undo() {
+    if (!past.length) { say('MDL104E', '前の図柄はありません'); return; }
+    [state.motif, state.seed] = past.pop();
+    $('sel').removeAttribute('aria-invalid');
+    say('MDL012I', `図柄を「${MOTIFS[state.motif]}」に戻しました`);
+    turn(FRONT).then(() => show());
+  },
+  flip: () => turn(state.face === FRONT ? BACK : FRONT),
+  save,
+};
+
 // ---- 組み立て ----
-function option(name, i, text, face) {
-  const label = document.createElement('label'), input = document.createElement('input');
-  input.type = 'radio';
-  input.name = name;
-  input.value = i;
-  input.id = `${name}-${i}`;
-  label.append(input, face, text);
-  return label;
-}
 function valid(saved) {
   // 再読み込み前の状態を戻すときも、型と範囲を確かめる
   if (!saved || typeof saved !== 'object') return;
   const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
-  if (int(saved.motif, 7)) state.motif = saved.motif;
-  if (int(saved.metal, 2)) state.metal = saved.metal;
+  if (int(saved.motif, MOTIFS.length - 1)) state.motif = saved.motif;
+  if (int(saved.metal, METALS.length - 1)) state.metal = saved.metal;
   if (int(saved.seed, 0xffffffff)) state.seed = saved.seed;
   for (const k of ['done', 'sound']) if (typeof saved[k] === 'boolean') state[k] = saved[k];
   for (const k of Object.keys(LIMIT)) if (typeof saved[k] === 'string') state[k] = saved[k].slice(0, LIMIT[k]);
@@ -300,38 +364,28 @@ function valid(saved) {
 
 async function start(saved) {
   valid(saved);
+  tick();
+  setInterval(tick, 1000);
   try {
     const res = await fetch('medal.wasm');
     if (!res.ok) throw new Error('fetch');
     wasm = (await WebAssembly.instantiate(await res.arrayBuffer(), {})).instance.exports;
   } catch {
-    say('機械を動かせません。ページを開き直してください');
+    say('MDL900E', '起動できません。ページを開き直してください');
     return;
   }
-  MOTIFS.forEach((text, i) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    build(SAMPLE, 128, 0, i, 3);
-    paint(c, 128, 0, -0.5, 0.6);
-    $('motifs').append(option('motif', i, text, c));
-  });
-  METALS.forEach((text, i) => {
-    const s = document.createElement('span');
-    s.className = `m${i}`;
-    $('metals').append(option('metal', i, text, s));
-  });
-
-  $('motifs').addEventListener('change', e => choose(+e.target.value, state.seed));
-  $('metals').addEventListener('change', e => { state.metal = +e.target.value; paint($('medal'), VIEW); sync(); });
-  $('lucky').addEventListener('click', () => {
-    choose((state.motif + 1 + newSeed() % (MOTIFS.length - 1)) % MOTIFS.length, newSeed());
-  });
-  $('again').addEventListener('click', () => choose(state.motif, newSeed()));
-  $('undo').addEventListener('click', () => {
-    [state.motif, state.seed] = past.pop();
-    say(`図柄を「${MOTIFS[state.motif]}」に戻しました`);
-    turn(FRONT).then(() => show());
-  });
+  for (const [id, key, names, list] of PICKS) {
+    names.forEach((text, i) => {
+      const b = document.createElement('button'), no = document.createElement('b');
+      b.type = 'button';
+      no.textContent = `${i + 1} `;
+      b.append(no, text);
+      b.addEventListener('click', () => { if (!busy) (key === 'motif' ? choose(i, state.seed) : metal(i)); });
+      $(list).append(b);
+    });
+    $(id).addEventListener('focus', e => e.target.select());
+    $(id).addEventListener('input', () => typed(id, key, names));
+  }
   let typing = 0;
   for (const id of Object.keys(LIMIT)) {
     $(id).addEventListener('input', e => {
@@ -339,35 +393,38 @@ async function start(saved) {
       const front = id === 'top' || id === 'bottom';
       if (!front && state.done) {
         state.done = false;
-        say('刻印し直してください');
-        $('tip').textContent = '裏の文字が変わりました。もう一度刻印してください。';
+        say('MDL013I', '裏の文字が変わりました。ENTERで刻印し直してください');
       }
       clearTimeout(typing);
       typing = setTimeout(async () => {
         if (busy) return;
         if (front) await turn(FRONT);
         await ready();
-        if (!busy) show();
-        $('save').disabled = !state.done;
-        if (!state.done) $('go').textContent = '刻印する';
+        if (!busy) { show(); sync(); }
       }, 120);
     });
   }
-  $('flip').addEventListener('click', () => turn(state.face === FRONT ? BACK : FRONT));
+  for (const id of Object.keys(ACTIONS)) $(id).addEventListener('click', () => { if (!busy) ACTIONS[id](); });
   $('sound').addEventListener('click', () => { state.sound = !state.sound; sync(); });
-  $('panel').addEventListener('submit', e => { e.preventDefault(); stamp(); });
-  $('save').addEventListener('click', save);
-  $('window').addEventListener('pointermove', e => {
-    const b = $('window').getBoundingClientRect();
-    light.x = (e.clientX - b.left) / b.width * 2 - 1;
-    light.y = 1 - (e.clientY - b.top) / b.height * 2;
+  $('map').addEventListener('submit', e => { e.preventDefault(); stamp(); });
+  addEventListener('keydown', e => {
+    // 日本語変換を確定する ENTER では刻印しない
+    if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229) && e.target.matches?.('input')) e.preventDefault();
+    if (!Object.hasOwn(KEYS, e.key) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (!e.repeat) $(KEYS[e.key]).click();
+  });
+  $('view').addEventListener('pointermove', e => {
+    const b = $('medal').getBoundingClientRect();
+    light.x = Math.max(-1, Math.min(1, (e.clientX - b.left) / b.width * 2 - 1));
+    light.y = Math.max(-1, Math.min(1, 1 - (e.clientY - b.top) / b.height * 2));
     relight();
   });
-  $('window').addEventListener('pointerleave', () => { light.x = -0.5; light.y = 0.6; relight(); });
+  $('view').addEventListener('pointerleave', () => { light.x = -0.5; light.y = 0.6; relight(); });
 
   sync();
   show();
-  say(state.done ? 'できあがりました' : '図柄と文字を決めて、刻印ボタンを押してください');
+  say('MDL001I', state.done ? '刻印済みのメダルを表示しています' : '図柄の番号と文字を入力し、ENTERを押してください');
   await ready();
   if (!busy) show();
 }
@@ -375,8 +432,13 @@ async function start(saved) {
 function ready() {
   const face = letters('top').concat(letters('bottom')).join('') || 'あ';
   const mark = ['name', 'word', 'date'].flatMap(letters).join('') || 'あ';
+  const frameText = `MDLM02記念メダル刻印機済図柄素材.${MOTIFS.join('')}${METALS.join('')}`;
   return Promise.race([
-    Promise.allSettled([document.fonts.load(`800 40px ${FACE_FONT}`, face), document.fonts.load(`800 40px ${STAMP_FONT}`, mark)]),
+    Promise.allSettled([
+      document.fonts.load(`800 40px ${FACE_FONT}`, face),
+      document.fonts.load(`800 40px ${STAMP_FONT}`, mark),
+      document.fonts.load(`34px ${SCREEN_FONT}`, frameText),
+    ]),
     new Promise(r => setTimeout(r, 3000)),
   ]);
 }
