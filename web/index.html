@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>記念メダル刻印機</title>
+<meta name="claude:search" content="観光地の記念メダル刻印機のような画面で、自分だけの記念メダルを作るアプリ。図柄はプログラムが自動で描き、金・銀・銅を選び、表の縁と裏に文字を刻印する。表と裏を並べた画像をPNGで保存してXに投稿できる。赤い機械と黄色い壁のレトロな見た目。commemorative medal maker, souvenir coin stamping machine.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&family=Shippori+Mincho+B1:wght@800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <i></i><h1>記念メダル刻印機</h1><i></i>
+  </header>
+  <div class="body">
+    <section class="view" aria-label="メダルの窓">
+      <p id="lamp" role="status">図柄をえらんでください</p>
+      <div class="window" id="window">
+        <canvas id="medal" width="520" height="520" role="img" aria-label="メダルの表"></canvas>
+        <div class="press" aria-hidden="true"></div>
+      </div>
+      <div class="row">
+        <button id="flip" type="button">裏を見る</button>
+        <button id="sound" type="button" aria-pressed="true">音 あり</button>
+      </div>
+    </section>
+    <form class="panel" id="panel" autocomplete="off">
+      <fieldset>
+        <legend>図柄</legend>
+        <div class="motifs" id="motifs"></div>
+        <div class="row">
+          <button id="lucky" type="button">おまかせ</button>
+          <button id="again" type="button">別の絵柄</button>
+          <button id="undo" type="button" disabled>戻す</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>素材</legend>
+        <div class="metals" id="metals"></div>
+      </fieldset>
+      <fieldset class="two">
+        <legend>表の文字</legend>
+        <label for="top">上<input id="top" maxlength="14"></label>
+        <label for="bottom">下<input id="bottom" maxlength="16"></label>
+      </fieldset>
+      <fieldset class="two">
+        <legend>裏の刻印</legend>
+        <label for="name">名前<input id="name" maxlength="10"></label>
+        <label for="date">日付<input id="date" maxlength="14"></label>
+        <label for="word" class="wide">ひとこと<input id="word" maxlength="14"></label>
+      </fieldset>
+      <button id="go" type="submit" disabled>刻印する</button>
+    </form>
+  </div>
+  <section class="tray" aria-label="取り出し口">
+    <h2>取り出し口</h2>
+    <p id="tip">刻印すると、ここから画像を受け取れます。</p>
+    <div class="row">
+      <button id="save" type="button" disabled>画像を保存</button>
+      <a id="post" href="https://x.com/intent/post?text=%E8%A8%98%E5%BF%B5%E3%83%A1%E3%83%80%E3%83%AB%E3%82%92%E4%BD%9C%E3%82%8A%E3%81%BE%E3%81%97%E3%81%9F%20%23%E8%A8%98%E5%BF%B5%E3%83%A1%E3%83%80%E3%83%AB" target="_blank" rel="noopener noreferrer">Xで投稿</a>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>入力した文字はこの端末の中だけで処理し、どこにも送りません。画像を投稿する前に、本名などが入っていないか確かめてください。</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
