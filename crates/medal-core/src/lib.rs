@@ -18,15 +18,11 @@ pub const MAX_SIZE: usize = 1024;
 pub enum Face {
     Front,
     Back,
-    /// 図柄だけの見本。
-    Sample,
 }
 
 impl Face {
     pub fn from_index(i: u32) -> Option<Self> {
-        [Self::Front, Self::Back, Self::Sample]
-            .get(i as usize)
-            .copied()
+        [Self::Front, Self::Back].get(i as usize).copied()
     }
 }
 
@@ -211,40 +207,61 @@ fn unit(x: usize, y: usize, n: usize) -> (f32, f32) {
     (f(x), -f(y))
 }
 
-/// 円環。`mid` を中心に幅 `w` の丸い盛り上がり。
-fn ring(r: f32, mid: f32, w: f32) -> f32 {
-    dome((r - mid).abs() - w, w)
+/// 角の丸い四角の符号つき距離。
+fn screen(u: f32, v: f32, half: (f32, f32), round: f32) -> f32 {
+    let (dx, dy) = (u.abs() - half.0 + round, v.abs() - half.1 + round);
+    dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - round
+}
+
+/// 横の細い罫線。
+fn rule(u: f32, v: f32, half: f32) -> f32 {
+    0.4 * dome((v.abs() - 0.007).max(u.abs() - half), 0.007)
 }
 
 /// 文字を除いた地の高さ。
 fn relief(art: &Art, face: Face, u: f32, v: f32) -> f32 {
     let r = u.hypot(v);
     let rim = 0.9 * smooth(0.905, 0.925, r) * smooth(0.985, 0.955, r);
+    let edge = rim + art.tape(u, v, 0.862);
     match face {
-        Face::Sample => {
-            let k = 0.86;
-            rim + smooth(k, k - 0.03, r) * art.height(u / k, v / k)
-        }
         Face::Front => {
-            let k = 0.6;
-            let inner = smooth(k, k - 0.012, r) * art.height(u / k, v / k);
-            rim + art.edge(u, v, 0.872) + 0.5 * ring(r, 0.627, 0.012) + inner
+            // 端末の画面に、図柄をドットで浮き出させる
+            let y = v - 0.08;
+            let sd = screen(u, y, (0.57, 0.45), 0.12);
+            if sd < -0.045 {
+                return -0.16 + art.dots(u, y);
+            }
+            let bezel = 0.62 * dome(sd, 0.03) * smooth(-0.045, -0.03, sd);
+            edge + bezel + keyboard(u, v + 0.49)
         }
         Face::Back => {
-            // 上に小さな図柄、下は刻印のための平らな地。
-            let (k, cy) = (0.21, 0.52);
-            let d = u.hypot(v - cy);
-            let badge = smooth(k, k - 0.012, d) * 0.8 * art.height(u / k, (v - cy) / k);
-            let a = v.atan2(u);
-            let rays =
-                0.13 * (a * 120.0).cos().max(0.0) * smooth(0.79, 0.8, r) * smooth(0.85, 0.84, r);
-            rim + art.edge(u, v, 0.872)
-                + 0.35 * ring(r, 0.778, 0.008)
-                + 0.45 * ring(d, k + 0.02, 0.012)
-                + rays
-                + badge
+            // 上下に罫線のあるオンライン画面。文字は型から打ち込む
+            let sd = screen(u, v, (0.7, 0.51), 0.12);
+            let frame = 0.55 * dome(sd.abs() - 0.016, 0.016);
+            let lines = rule(u, v - 0.3, 0.61) + rule(u, v + 0.33, 0.61);
+            edge + frame + lines
         }
     }
+}
+
+/// 画面の下の 3 段のキー。
+fn keyboard(u: f32, v: f32) -> f32 {
+    let (w, h) = (0.058, 0.05);
+    let row = (v / h).round();
+    if row.abs() > 1.0 {
+        return 0.0;
+    }
+    let y = v - row * h;
+    // いちばん下は長いキー 1 つ
+    if row < 0.0 {
+        return 0.45 * dome(screen(u, y, (0.17, 0.018), 0.008), 0.012);
+    }
+    let shift = if row > 0.0 { 0.0 } else { 0.5 };
+    let col = (u / w - shift).round() + shift;
+    if col.abs() > 5.0 {
+        return 0.0;
+    }
+    0.45 * dome(screen(u - col * w, y, (0.022, 0.018), 0.008), 0.012)
 }
 
 fn pick(ramp: &[[f32; 3]; 4], t: f32) -> [f32; 3] {
@@ -334,6 +351,14 @@ mod tests {
     }
 
     #[test]
+    fn fr7_edge_code_differs_by_seed_even_on_the_back() {
+        assert_ne!(
+            draw(0, Face::Back, 0, false),
+            draw(0, Face::Back, 0xffff, false)
+        );
+    }
+
+    #[test]
     fn fr2_text_changes_both_faces() {
         for f in [Face::Front, Face::Back] {
             assert_ne!(draw(0, f, 1, false), draw(0, f, 1, true));
@@ -365,7 +390,7 @@ mod tests {
         }
         assert!(Motif::from_index(MOTIF_COUNT).is_none());
         assert!(Metal::from_index(3).is_none());
-        assert!(Face::from_index(u32::MAX).is_none());
+        assert!(Face::from_index(2).is_none());
     }
 
     #[test]

@@ -7,8 +7,6 @@ const VIEW = 520, CARD = 690;
 const FRONT = 0, BACK = 1;
 const MOTIFS = ['日の出', '桜', '波と月', '流れ星', '街', '月桂樹', '花火', '万華鏡'];
 const METALS = ['金', '銀', '銅'];
-const FACE_FONT = '"Shippori Mincho B1","Hiragino Mincho ProN",serif';
-const STAMP_FONT = '"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif';
 // 文字の欄と上限。貼り付けなど maxlength の外から来た値もここで切る。
 const LIMIT = {top: 14, bottom: 16, name: 10, date: 14, word: 14};
 const SCREEN_FONT = '"DotGothic16","MS Gothic",monospace';
@@ -37,10 +35,17 @@ function letters(id) {
 const sheet = document.createElement('canvas');
 const pen = sheet.getContext('2d', {willReadFrequently: true});
 
+/** ドット書体は線が細いので、縁取りで少し太らせて打つ。 */
+function type(c, x, y, size) {
+  pen.lineWidth = size * 0.025;
+  pen.strokeText(c, x, y);
+  pen.fillText(c, x, y);
+}
+
 function arc(list, n, radius, size, below) {
   if (!list.length) return;
-  pen.font = `800 ${size * n}px ${FACE_FONT}`;
-  const R = radius * n / 2, gap = size * n * 0.16;
+  const px = size * n, R = radius * n / 2, gap = px * 0.16;
+  pen.font = `${px}px ${SCREEN_FONT}`;
   const wide = list.map(c => pen.measureText(c).width + gap);
   const total = wide.reduce((a, b) => a + b, 0);
   const room = R * (below ? 2.35 : 2.75), fit = Math.min(1, room / total);
@@ -53,45 +58,76 @@ function arc(list, n, radius, size, below) {
     pen.rotate(below ? -mid : mid);
     pen.translate(0, below ? R : -R);
     pen.scale(fit, fit);
-    pen.fillText(c, 0, 0);
+    type(c, 0, 0, px);
     pen.restore();
   });
 }
 
-function line(list, count, n, y, size, max) {
-  if (!list.length) return;
-  pen.font = `800 ${size * n}px ${STAMP_FONT}`;
+const LEFT = 0.205, WIDTH = 0.59;
+/** 左づめの 1 行。count 文字まで打ち、次に打つ位置（カーソル）を返す。 */
+function line(list, count, n, y, size) {
+  const px = size * n;
+  pen.font = `${px}px ${SCREEN_FONT}`;
   const wide = list.map(c => pen.measureText(c).width);
-  const total = wide.reduce((a, b) => a + b, 0), fit = Math.min(1, max * n / total);
+  const total = wide.reduce((a, b) => a + b, 0), fit = Math.min(1, (WIDTH - size * 0.6) * n / (total || 1));
   pen.save();
-  pen.translate(n / 2 - total * fit / 2, y * n);
+  pen.translate(LEFT * n, y * n);
   pen.scale(fit, fit);
   let at = 0;
-  list.forEach((c, i) => { if (i < count) pen.fillText(c, at + wide[i] / 2, 0); at += wide[i]; });
+  list.forEach((c, i) => {
+    if (i >= count) return;
+    type(c, at + wide[i] / 2, 0, px);
+    at += wide[i];
+  });
   pen.restore();
+  return LEFT * n + at * fit;
 }
 
 const backLines = () => [
-  [letters('name'), 0.475, 0.125, 0.66],
-  [letters('word'), 0.62, 0.078, 0.62],
-  [letters('date'), 0.735, 0.066, 0.48],
+  [letters('name'), 0.432, 0.105],
+  [letters('word'), 0.537, 0.066],
+  [letters('date'), 0.617, 0.058],
 ];
+
+/** 見出しと状態行。型の両端にそろえる。 */
+function pair(left, right, n, y) {
+  const px = 0.04 * n;
+  pen.font = `${px}px ${SCREEN_FONT}`;
+  for (const [t, side] of [[left, 0], [right, 1]]) {
+    const w = pen.measureText(t).width;
+    type(t, side ? (LEFT + WIDTH) * n - w / 2 : LEFT * n + w / 2, y * n, px);
+  }
+}
 
 /** 文字の型を描く。count は裏に打ち終えた文字数。 */
 function drawText(face, n, count) {
   sheet.width = sheet.height = n;
-  pen.fillStyle = '#fff';
+  pen.fillStyle = pen.strokeStyle = '#fff';
+  pen.lineJoin = 'round';
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
   if (face === FRONT) {
-    arc(letters('top'), n, 0.732, 0.076, false);
-    arc(letters('bottom'), n, 0.745, 0.062, true);
-  } else if (face === BACK) {
-    for (const [list, y, size, max] of backLines()) {
-      line(list, count, n, y, size, max);
-      count -= list.length;
-    }
+    arc(letters('top'), n, 0.7, 0.078, false);
+    arc(letters('bottom'), n, 0.72, 0.062, true);
+    return;
   }
+  // 絵柄の番号。縁の符号と同じ値で、入力した文字は含まない
+  const no = state.seed.toString(16).toUpperCase().padStart(8, '0');
+  arc([...'TRAN: MDL1'], n, 0.665, 0.052, false);
+  arc([...`NO. ${no}`], n, 0.67, 0.052, true);
+  pair('MDLM02', '記念メダル', n, 0.302);
+  const lines = backLines(), waiting = count === 0;
+  let cursor;
+  for (const [list, y, size] of lines) {
+    const x = line(list, count, n, y, size);
+    if (list.length && (count > 0 || !cursor)) cursor = [x, y, size];
+    count -= list.length;
+  }
+  if (cursor) {
+    const [x, y, size] = cursor;
+    pen.fillRect(x + size * n * 0.1, (y - size * 0.42) * n, size * n * 0.42, size * n * 0.84);
+  }
+  pair('オンライン', waiting ? '入力待' : count >= 0 ? '刻印済' : '処理中', n, 0.71);
 }
 
 // ---- Rust の呼び出し ----
@@ -430,15 +466,10 @@ async function start(saved) {
 }
 /** 日本語フォントは使う文字の分だけ届くので、文字が変わるたびに待つ。 */
 function ready() {
-  const face = letters('top').concat(letters('bottom')).join('') || 'あ';
-  const mark = ['name', 'word', 'date'].flatMap(letters).join('') || 'あ';
-  const frameText = `MDLM02記念メダル刻印機済図柄素材.${MOTIFS.join('')}${METALS.join('')}`;
+  const text = Object.keys(LIMIT).flatMap(letters).join('');
+  const fixed = `TRAN: MDLNO.0123456789ABCDEF記念メダル刻印機済処理中入力待オンライン図柄素材${MOTIFS.join('')}${METALS.join('')}`;
   return Promise.race([
-    Promise.allSettled([
-      document.fonts.load(`800 40px ${FACE_FONT}`, face),
-      document.fonts.load(`800 40px ${STAMP_FONT}`, mark),
-      document.fonts.load(`34px ${SCREEN_FONT}`, frameText),
-    ]),
+    document.fonts.load(`34px ${SCREEN_FONT}`, text + fixed).catch(() => {}),
     new Promise(r => setTimeout(r, 3000)),
   ]);
 }

@@ -43,6 +43,12 @@ pub fn dome(sd: f32, w: f32) -> f32 {
     (1.0 - t * t).sqrt()
 }
 
+/// 画面の升目。1 升の大きさと、図柄の倍率。
+const COLS: usize = 64;
+const ROWS: usize = 50;
+const CELL: f32 = 0.0165;
+const ZOOM: f32 = 0.44;
+
 struct Rng(u32);
 
 impl Rng {
@@ -64,7 +70,10 @@ impl Rng {
 /// 種から決まった図柄 1 つ分の形。
 pub struct Art {
     motif: Motif,
-    edge: u32,
+    /// 縁に刻む 32 ビットの符号。種そのもの。
+    code: u32,
+    /// 図柄を画面の升目ごとにならした高さ。
+    cells: Vec<f32>,
     /// 図柄ごとの寸法。
     p: [f32; 8],
     /// 小さな部品（中心 x, y, 大きさ, 角度・本数）。
@@ -74,7 +83,6 @@ pub struct Art {
 impl Art {
     pub fn new(motif: Motif, seed: u32) -> Self {
         let mut g = Rng(seed ^ (motif as u32).wrapping_mul(0x5851_F42D));
-        let edge = g.pick(0, 2) as u32;
         let p = std::array::from_fn(|_| g.next());
         let mut bits = Vec::new();
         match motif {
@@ -111,46 +119,69 @@ impl Art {
             }
             Motif::Fireworks => {
                 let a = g.range(0.0, TAU);
-                bits.push([0.0, 0.3, 0.56, g.pick(14, 20)]);
-                for i in 0..4 {
-                    let t = a + i as f32 * TAU / 4.0;
+                bits.push([0.0, 0.26, 0.6, g.pick(11, 14)]);
+                for i in 0..3 {
+                    let t = a + i as f32 * TAU / 3.0;
                     bits.push([
-                        0.62 * t.cos(),
-                        0.62 * t.sin() + 0.05,
-                        g.range(0.2, 0.33),
-                        g.pick(8, 13),
+                        0.86 * t.cos(),
+                        0.3 * t.sin() + 0.1,
+                        g.range(0.24, 0.36),
+                        g.pick(6, 8),
                     ]);
                 }
             }
             _ => {}
         }
-        Self {
+        let mut art = Self {
             motif,
-            edge,
+            code: seed,
+            cells: Vec::new(),
             p,
             bits,
-        }
+        };
+        art.cells = art.raster();
+        art
     }
 
-    /// 縁の内側の飾り。粒・縄・細線のどれか。
-    pub fn edge(&self, u: f32, v: f32, mid: f32) -> f32 {
-        let (r, a) = (u.hypot(v), v.atan2(u));
-        match self.edge {
-            0 => {
-                let k = 96.0;
-                let t = fold(a, k) * mid;
-                0.6 * dome(t.hypot(r - mid) - 0.02, 0.02)
-            }
-            1 => {
-                let w = 0.02;
-                let twist = 0.55 + 0.45 * (a * 72.0 + (r - mid) / w * 1.3).cos();
-                0.7 * dome((r - mid).abs() - w, w) * twist
-            }
-            _ => {
-                0.45 * dome((r - mid - 0.012).abs() - 0.006, 0.006)
-                    + 0.45 * dome((r - mid + 0.012).abs() - 0.006, 0.006)
+    /// 図柄を COLS × ROWS の升目に落とす。1 升を 9 点の平均にして、細い線を残す。
+    fn raster(&self) -> Vec<f32> {
+        let mut out = Vec::with_capacity(COLS * ROWS);
+        for row in 0..ROWS {
+            for col in 0..COLS {
+                let mut sum = 0.0;
+                for k in 0..9 {
+                    let x = col as f32 + (k % 3) as f32 / 3.0 + 1.0 / 6.0 - COLS as f32 / 2.0;
+                    let y = row as f32 + (k / 3) as f32 / 3.0 + 1.0 / 6.0 - ROWS as f32 / 2.0;
+                    sum += self.height(x * CELL / ZOOM, y * CELL / ZOOM);
+                }
+                // 端末らしく、高さも段階に丸める
+                out.push((sum / 9.0 * 12.0).round() / 12.0);
             }
         }
+        out
+    }
+
+    /// 画面の中のドット。`x`, `y` は画面の中心からの位置。
+    pub fn dots(&self, x: f32, y: f32) -> f32 {
+        let (cx, cy) = (x / CELL + COLS as f32 / 2.0, y / CELL + ROWS as f32 / 2.0);
+        if cx < 0.0 || cy < 0.0 || cx >= COLS as f32 || cy >= ROWS as f32 {
+            return 0.0;
+        }
+        let h = self.cells[cy as usize * COLS + cx as usize];
+        let edge = (cx.fract() - 0.5).abs().max((cy.fract() - 0.5).abs());
+        // 升目のすき間を溝にする
+        h * 1.7 - 0.12 * smooth(0.36, 0.48, edge) * smooth(0.0, 0.1, h)
+    }
+
+    /// 縁の紙テープ風の符号。1 は長い棒、0 は小さな点。32 ビットを 3 周くり返す。
+    pub fn tape(&self, u: f32, v: f32, mid: f32) -> f32 {
+        let (r, a) = (u.hypot(v), PI / 2.0 - v.atan2(u));
+        let k = 96.0;
+        let at = (a / (TAU / k)).round().rem_euclid(k) as u32 % 32;
+        let t = fold(a, k) * mid;
+        let long = if self.code >> at & 1 == 1 { 0.017 } else { 0.0 };
+        let d = t.hypot(((r - mid).abs() - long).max(0.0));
+        0.6 * dome(d - 0.011, 0.011)
     }
 
     pub fn height(&self, x: f32, y: f32) -> f32 {
@@ -207,10 +238,9 @@ impl Art {
         let t = fold(a, 5.0);
         let (u, v) = (r * t.cos(), (r * t.sin()).abs());
         let s = (u / size).clamp(0.0, 1.0);
-        let half = (0.36 + 0.06 * p[2]) * (PI * s.powf(1.25)).sin().max(0.0).powf(0.62);
+        let half = (0.31 + 0.04 * p[2]) * (PI * s.powf(1.25)).sin().max(0.0).powf(0.62);
         let notch = (0.13 + 0.08 * p[3]) * (1.0 - v / 0.12).max(0.0);
-        let sd = (v - half).max(u - size + notch);
-        let ground = 0.1 * smooth(0.0, 0.4, (a * 60.0).cos()) * smooth(0.0, 0.03, sd);
+        let sd = (v - half).max(u - size + notch) + 0.02;
         let vein = 0.08 * smooth(0.012, 0.0, (v - 0.09 * s).abs()) * smooth(0.3, 0.5, s);
         let petal = if sd < 0.0 {
             0.18 + 0.34 * dome(sd, 0.13) + 0.16 * s - vein
@@ -218,23 +248,23 @@ impl Art {
             0.0
         };
         // しべ
-        let n = 15.0 + (p[4] * 3.0).floor() * 5.0;
+        let n = 5.0 + (p[4] * 2.0).floor() * 5.0;
         let f = fold(a, n);
         let long = if (a / (TAU / n)).round() as i32 % 2 == 0 {
-            0.36
+            0.3
         } else {
-            0.28
+            0.24
         };
         let (fu, fv) = (r * f.cos(), (r * f.sin()).abs());
-        let stalk = dome((fv - 0.009).max(fu - long), 0.009);
-        let tip = dome((fu - long).hypot(fv) - 0.026, 0.026);
+        let stalk = dome((fv - 0.022).max(fu - long), 0.02);
+        let tip = dome((fu - long).hypot(fv) - 0.05, 0.04);
         let heart = dome(r - 0.09, 0.06);
-        ground + petal + 0.32 * stalk.max(tip).max(heart)
+        petal + 0.5 * stalk.max(tip).max(heart)
     }
 
     fn waves(&self, x: f32, y: f32) -> f32 {
         let p = &self.p;
-        let s = 0.24 + 0.07 * p[0];
+        let s = 0.36 + 0.1 * p[0];
         let horizon = 0.1 + 0.1 * p[1];
         // 下の段の円ほど手前にある
         let gap = s * 0.5;
@@ -248,7 +278,7 @@ impl Art {
             let cx = ((x - shift) / (2.0 * s)).round() * 2.0 * s + shift;
             let d = (x - cx).hypot(y - cy);
             if d < s {
-                let t = d / s * 3.5;
+                let t = d / s * 2.5;
                 return 0.14 + 0.42 * dome((t.fract() - 0.55).abs() - 0.33, 0.3);
             }
         }
@@ -397,13 +427,12 @@ impl Art {
             if r > b[2] * 1.15 {
                 continue;
             }
-            for (k, from, to) in [(b[3], 0.32, 0.94), (b[3] * 2.0, 0.62, 0.8)] {
-                let f = fold(a, k);
-                let (u, v) = (r * f.cos() / b[2], (r * f.sin()).abs());
-                let w = 0.02 * smooth(from - 0.1, to, u) + 0.004;
-                h = h.max(0.42 * dome((v - w).max((from - u).max(u - to) * b[2]), w));
-                h = h.max(0.5 * dome(((u - to) * b[2]).hypot(v) - 0.032, 0.032));
-            }
+            let (from, to) = (0.3, 0.9);
+            let f = fold(a, b[3]);
+            let (u, v) = (r * f.cos() / b[2], (r * f.sin()).abs());
+            let w = 0.016 + 0.02 * smooth(from, to, u);
+            h = h.max(0.42 * dome((v - w).max((from - u).max(u - to) * b[2]), w));
+            h = h.max(0.55 * dome(((u - to) * b[2]).hypot(v) - 0.05, 0.04));
             h = h.max(0.5 * dome(r - b[2] * 0.14, 0.04));
         }
         // 川面
@@ -418,16 +447,16 @@ impl Art {
     fn rosette(&self, x: f32, y: f32) -> f32 {
         let p = &self.p;
         let (r, a) = (x.hypot(y), y.atan2(x));
-        let k = 6.0 + (p[0] * 4.0).floor() * 2.0;
+        let k = 5.0 + (p[0] * 4.0).floor();
         let mut h: f32 = 0.0;
-        for i in 0..5 {
-            let phase = i as f32 * TAU / 5.0;
+        for i in 0..2 {
+            let phase = i as f32 * PI;
             let mid = 0.68 + 0.17 * (a * k + phase).cos();
-            h = h.max(0.42 * dome((r - mid).abs() - 0.02, 0.02));
+            h = h.max(0.42 * dome((r - mid).abs() - 0.036, 0.034));
         }
-        let mid = 0.42 + 0.05 * (a * k * 2.0).cos();
-        h = h.max(0.35 * dome((r - mid).abs() - 0.012, 0.012));
-        h = h.max(0.35 * dome((r - 0.92).abs() - 0.014, 0.014));
+        let mid = 0.42 + 0.03 * (a * k * 2.0).cos();
+        h = h.max(0.35 * dome((r - mid).abs() - 0.024, 0.022));
+        h = h.max(0.35 * dome((r - 0.92).abs() - 0.024, 0.022));
         // 中央の宝石: 花びら状の面
         let f = fold(a, k);
         let size = 0.34;
@@ -437,8 +466,7 @@ impl Art {
             let crease = 0.12 * (fold(a, k * 2.0) * k).abs();
             return 0.12 + facets.min(0.5) + crease * smooth(0.45, 0.6, edge);
         }
-        let hatch = 0.07 * smooth(0.0, 0.3, (r * (60.0 + 30.0 * p[1])).sin());
-        h.max(hatch)
+        h
     }
 }
 

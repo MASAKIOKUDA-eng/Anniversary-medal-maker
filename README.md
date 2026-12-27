@@ -33,6 +33,7 @@ http://localhost:8000 を開きます。
 | `crates/medal-core` | 図柄・高さマップ・陰影。`unsafe` 禁止、外部クレート 0 |
 | `crates/medal-wasm` | ブラウザとの境界。番号と大きさを確かめる |
 | `web/` | 画面。JavaScript のライブラリは使わない |
+| `web/fonts` | 同梱の書体 DotGothic16（SIL OFL 1.1） |
 | `web/_headers` | 公開時の CSP などの設定例（Cloudflare Pages / Netlify の形式） |
 | `docs/` | 要件と計画 |
 
