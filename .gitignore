@@ -31,3 +31,5 @@ aidlc/diagnostics/
 # Rust
 /target/
 /web/medal.wasm
+/dist/
+/.amplify/

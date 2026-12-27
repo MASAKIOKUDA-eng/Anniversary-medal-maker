@@ -10,7 +10,7 @@ Rust は `rust-toolchain.toml` の版が自動で入ります（rustup を使っ
 
 ```bash
 ./build.sh
-python3 -m http.server 8000 --bind 127.0.0.1 -d web
+python3 -m http.server 8000 --bind 127.0.0.1 -d dist
 ```
 
 http://localhost:8000 を開きます。
@@ -34,7 +34,7 @@ http://localhost:8000 を開きます。
 | `crates/medal-wasm` | ブラウザとの境界。番号と大きさを確かめる |
 | `web/` | 画面。JavaScript のライブラリは使わない |
 | `web/fonts` | 同梱の書体 DotGothic16（SIL OFL 1.1） |
-| `web/_headers` | 公開時の CSP などの設定例（Cloudflare Pages / Netlify の形式） |
+| `amplify.jsonc` | AWS Amplify Gen 3 の設定。手順は `docs/deploy.md` |
 | `docs/` | 要件と計画 |
 
 ## 安全のための決まり
