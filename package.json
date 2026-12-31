@@ -1,0 +1,19 @@
+{
+  "name": "anniversary-medal-maker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "記念メダル刻印機。npm の依存は配信用の wrangler だけ",
+  "license": "Apache-2.0",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  }
+}

@@ -21,7 +21,18 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: ./build.sh
+      - name: ソースから作り直した wasm が、コミット済みのものと同じ絵を描くこと
+        run: |
+          cp web/medal.wasm /tmp/committed.wasm
+          ./build.sh
+          node scripts/check_wasm.mjs /tmp/committed.wasm web/medal.wasm
       - name: 外部クレートが増えていないこと
         run: '! grep -q "^source = " Cargo.lock'
       - run: node --check web/app.js
+      - name: 配信用の道具（lockfile どおり。インストールスクリプトは実行しない）
+        run: npm ci --ignore-scripts --no-fund
+      - run: npm audit --audit-level=high
+      - name: 配信設定の検査（デプロイはしない）
+        run: npx --no-install wrangler deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: "false"

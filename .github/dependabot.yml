@@ -1,0 +1,31 @@
+# 依存関係の自動アップデート（PR 作成まで。マージはオーナーの「マージして」と CI 成功がそろったときだけ）
+# 参考: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Asia/Tokyo"
+    # 出たばかりの版は、乗っ取りなどで不正な版だった場合に備えて 7 日待つ（セキュリティ更新は待たない）
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: ["dependencies"]
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Asia/Tokyo"
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]
+    open-pull-requests-limit: 5
