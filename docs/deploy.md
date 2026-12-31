@@ -1,52 +1,35 @@
-# デプロイ（AWS Amplify Gen 3）
+# 公開のしかた（medal.mob.engineer）
 
-静的ファイルだけの配信。データベース・ログイン・サーバー処理は使わない。
+個人サイト mob.engineer と同じ Cloudflare アカウントで、専用の Worker（静的アセットだけ）として配信する。
 
-## 用意するもの
+## なぜ専用のサブドメインか
 
-- AWS CLI v2（`aws amplifygen3 help` が動く版）と、Amplify を操作できる AWS の権限
-- Node.js 24 以降（Amplify の公式手順の前提）
-- rustup（Rust の版は `rust-toolchain.toml` で決まる）
+- mob.engineer 本体は JavaScript を許可しない方針なので、混ぜると本体の守りを緩めることになる
+- 別のサブドメインなら、万一このアプリに問題があっても本体と切り離せる
 
-アクセスキーは作らず、`aws login`（IAM Identity Center なら `aws sso login`）を使う。認証情報やアカウント ID をこのリポジトリに書かない。
+## 流れ
 
-## 手順
+作業ブランチ → PR → オーナーの「マージして」→ main → Cloudflare が自動で配信。API トークンは GitHub に置かない。
 
-```bash
-aws login
-aws sts get-caller-identity        # 送り先のアカウントを確かめる
-git switch main && git pull --ff-only
-./build.sh
+Cloudflare のビルド環境には Rust がないため、`web/medal.wasm` をコミットしておき、CI がソースから作り直して同じ絵を描くか確かめる。Rust を変えたら `./build.sh` を実行して一緒にコミットする。
 
-# 1. preview に出す（初回はここでアプリが作られる）
-aws amplifygen3 deploy --prebuilt dist --region ap-northeast-1
+## 最初の 1 回だけの設定（Cloudflare ダッシュボード）
 
-# 2. 下の確認が済んだら本番へ
-aws amplifygen3 deploy --prebuilt dist --env production --region ap-northeast-1
-```
+1. **Workers & Pages** > **Create** で、GitHub の `Anniversary-medal-maker` を選ぶ
+2. Worker 名: `anniversary-medal-maker`（`wrangler.jsonc` の `name` と同じ）
+3. ビルド設定: ブランチ `main`、ビルドコマンドは空、デプロイコマンド `npx wrangler deploy`
+4. プレビュー用のブランチのビルドはオフ
+5. 最初のデプロイで `medal.mob.engineer` が割り当てられる（`wrangler.jsonc` の `routes`）
 
-preview も、アクセス制御を有効にするまでは URL を知っている人が開ける。
+GitHub の連携を広げるときは、このリポジトリだけを追加する。
 
-## 確認
+## 公開後の確認
 
-- 起動して刻印・画像保存ができる
-- 開発者ツールの Console に CSP の違反が出ていない
-- Network の通信先が自分のドメインだけである
-- `medal.wasm` が 200 で返る
+- https://medal.mob.engineer/ で起動・刻印・画像保存ができる
+- 応答に `Content-Security-Policy`、`X-Content-Type-Options`、`X-Frame-Options` が付いている
+- 通信先が自分のドメインだけで、Console に CSP の違反がない
+- https://mob.engineer/ に影響がない
 
 ## 戻し方
 
-前の版のコミットに切り替えて `./build.sh` をやり直し、同じコマンドで送り直す。
-
-## 安全面の判断
-
-Amplify Gen 3 の静的サイトは、カスタムヘッダー（`customHttp.yml` を含む）を設定できない。そのため CSP と参照元の制限は `web/index.html` の meta に書いている。
-
-| 項目 | 状態 |
-|---|---|
-| CSP（スクリプト・通信先・書体を自分のドメインだけに制限） | meta で有効 |
-| 参照元を送らない | meta で有効 |
-| 他サイトの枠内表示を禁じる（`frame-ancestors`） | meta では効かない。ログインや決済がないため影響は小さいと判断 |
-| `X-Content-Type-Options` / HSTS | 自分では設定できない。preview の応答で既定値を確かめる |
-
-ログインや保存機能を足すときは、ヘッダーを設定できる構成（従来の Amplify Hosting、または対応フレームワーク）を先に検討する。
+ダッシュボードの **Deployments** で前の版に戻す。または、main で元のコミットを revert する PR を出す。

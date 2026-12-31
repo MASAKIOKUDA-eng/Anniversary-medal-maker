@@ -26,7 +26,7 @@ AI-DLC の poc スコープ（要件 → 計画 → 実装 → テスト）に�
 | NFR2 | 入力からスクリプトを実行させない | 文字は canvas に描くだけで、HTML として扱わない。制御文字・書字方向の制御文字は取り除き、長さを制限する |
 | NFR3 | 外部の部品を増やさない | Rust の外部クレートは 0、JavaScript のライブラリも 0。同梱する外部の素材は書体 1 つ（`web/fonts`） |
 | NFR4 | メモリを壊さない | 描画は `forbid(unsafe_code)` のクレートに閉じ込め、画像の大きさは 64〜1024 に制限する |
-| NFR5 | 公開時は厳しい CSP で配る | `web/index.html` の meta に書く（Amplify Gen 3 の静的サイトはヘッダーを設定できないため） |
+| NFR5 | 公開時は厳しい CSP で配る | `web/_headers` で付ける。別の場所に置いたときの備えとして `web/index.html` の meta にも書く |
 | NFR6 | スマートフォンの幅 360px でも使え、動きを減らす設定に従う | レスポンシブ、`prefers-reduced-motion` |
 
 ## 今回の範囲外

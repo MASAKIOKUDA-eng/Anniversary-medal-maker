@@ -1,0 +1,16 @@
+// medal.mob.engineer の配信設定（Cloudflare Workers の静的アセットだけ。Worker スクリプトなし）
+// デプロイは Cloudflare 側の GitHub 連携で行う（API トークンは GitHub に置かない）。手順は docs/deploy.md
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "anniversary-medal-maker",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./web"
+  },
+  // medal.mob.engineer だけで公開し、*.workers.dev やプレビュー URL では公開しない
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "medal.mob.engineer", "custom_domain": true }
+  ]
+}

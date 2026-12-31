@@ -30,6 +30,7 @@ aidlc/diagnostics/
 
 # Rust
 /target/
-/web/medal.wasm
-/dist/
-/.amplify/
+
+# npm / wrangler
+/node_modules/
+/.wrangler/
